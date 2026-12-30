@@ -369,7 +369,6 @@
   if (isPwaStandalone()) return;
   if (CONFIG.mobileOnly && !isMobile()) return;
   if (alreadyShownPerFrequency()) return;
-  if (history.length <= 1) return;
 
   // ---- Установка перехвата ----
   if (CONFIG.minTimeOnSiteMs > 0) {
@@ -378,14 +377,22 @@
     installGuard();
   }
 
-  function installGuard() {
-    if (guardInstalled) return;
-    guardInstalled = true;
-    try {
-      history.pushState({ exitGuard: true }, '', location.href);
-    } catch (e) {}
-    window.addEventListener('popstate', onPopState);
-  }
+   function installGuard() {
+     if (guardInstalled) return;
+     guardInstalled = true;
+   
+     // Если после reload мы уже на «сторожевой» записи — не push'им вторую.
+     // history.state переживает reload страницы.
+     if (history.state && history.state.exitGuard) {
+       window.addEventListener('popstate', onPopState);
+       return;
+     }
+   
+     try {
+       history.pushState({ exitGuard: true }, '', location.href);
+     } catch (e) {}
+     window.addEventListener('popstate', onPopState);
+   }
 
   function onPopState() {
     if (allowLeave) return;
