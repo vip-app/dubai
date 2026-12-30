@@ -1,8 +1,7 @@
 /* ============================================================
    exit-modal.js — рекламное окно при уходе (кнопка «Назад»)
    ------------------------------------------------------------
-   Всё редактирование — в блоке CONFIG ниже. Остальное трогать
-   не нужно.
+   Всё редактирование — в блоке CONFIG ниже.
    ============================================================ */
 
 (function () {
@@ -12,36 +11,31 @@
   const CONFIG = {
     // ГЛАВНЫЙ ПЕРЕКЛЮЧАТЕЛЬ.
     // true  — показывать окно
-    // false — полностью отключено (guard не ставится, «Назад» работает как обычно)
+    // false — полностью отключено
     enabled: false,
 
     // Путь к рекламной картинке (относительно index.html).
-    // Картинка растягивается на весь экран, сохраняя пропорции (contain).
     image: 'images/exit-ad.jpg',
 
-    // Куда ведёт кнопка «Перейти» внизу.
-    // Если пусто (''), кнопка будет имитировать обычный «Назад» — уход с сайта.
-    // Если http(s)-ссылка — откроется в новой вкладке.
+    // Куда ведёт кнопка «Перейти».
+    // Если пусто ('') — ведёт себя как крестик (уход назад).
+    // Если http(s) — откроется в новой вкладке.
     ctaUrl: 'https://example.com',
     ctaText: 'Перейти',
 
-    // Частота показа:
-    //   'day'     — раз в сутки (по умолчанию)
-    //   'session' — раз за сессию (до закрытия вкладки)
-    //   'once'    — один раз навсегда
-    //   'always'  — каждый раз при заходе
+    // Частота показа: 'day' | 'session' | 'once' | 'always'
     frequency: 'day',
 
-    // Только мобильные (телефон/планшет). На десктопе окно не появится.
+    // Только мобильные. На десктопе окно не появится.
     mobileOnly: true,
 
     // Сколько миллисекунд юзер должен пробыть на сайте, прежде чем
-    // мы начнём перехватывать «Назад».
-    // 0     — перехватывать сразу (даже если сразу нажал «Назад»)
-    // 3000  — только если он осмотрелся (рекомендую так — не бесит)
+    // перехватывать «Назад».
+    // 0    — перехватывать сразу
+    // 3000 — только если он осмотрелся (рекомендую так — не бесит)
     minTimeOnSiteMs: 0,
 
-    // Цвет фона за картинкой (если пропорции не совпадают с экраном)
+    // Цвет фона за картинкой
     backgroundColor: '#0a0a0f',
   };
   // ====================================
@@ -52,13 +46,17 @@
   let modalEl = null;
   let guardInstalled = false;
 
-  // ---- Быстрые отсечки: не запускаем вообще ----
+  // ---- Быстрые отсечки ----
   if (!CONFIG.enabled) return;
   if (isPwaStandalone()) return;
   if (CONFIG.mobileOnly && !isMobile()) return;
   if (alreadyShownPerFrequency()) return;
 
-  // ---- Установка перехвата «Назад» ----
+  // Если неоткуда возвращаться (открыли напрямую в новой вкладке) —
+  // перехватывать «Назад» бессмысленно.
+  if (history.length <= 1) return;
+
+  // ---- Установка перехвата ----
   if (CONFIG.minTimeOnSiteMs > 0) {
     setTimeout(installGuard, CONFIG.minTimeOnSiteMs);
   } else {
@@ -77,17 +75,16 @@
   function onPopState() {
     if (allowLeave) return;
     if (shownThisSession) {
-      // Уже показали в этой сессии — пропускаем, пусть уходит
+      // Уже показали в этой сессии — пропускаем.
+      // Пользователь уходит (cross-document), окно не мешает.
       allowLeave = true;
       return;
     }
     shownThisSession = true;
     markShown();
     showModal();
-    // Возвращаем «сторожевую» запись, чтобы браузер не ушёл со страницы
-    try {
-      history.pushState({ exitGuard: true }, '', location.href);
-    } catch (e) {}
+    // НЕ делаем pushState! Пользователь остаётся на индекс N-1.
+    // Следующий Back (или клик X) уводит на индекс N-2 — реальный уход.
   }
 
   // ---- Модалка ----
@@ -107,7 +104,7 @@
 
     modalEl.innerHTML =
       '<div class="exit-modal-bg"></div>' +
-      '<button class="exit-modal-close" type="button" aria-label="Закрыть">' +
+      '<button class="exit-modal-close" type="button" aria-label="Закрыть и перейти">' +
         '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" ' +
         'stroke="currentColor" stroke-width="2.5" stroke-linecap="round" ' +
         'stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' +
@@ -123,17 +120,37 @@
     document.body.style.overflow = 'hidden';
 
     modalEl.querySelector('.exit-modal-close')
-      .addEventListener('click', closeModal);
+      .addEventListener('click', closeAndLeave);
     modalEl.querySelector('.exit-modal-cta')
       .addEventListener('click', onCtaClick);
     document.addEventListener('keydown', onKeyDown);
 
-    // два rAF — чтобы transition сработал после вставки в DOM
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         if (modalEl) modalEl.classList.add('is-visible');
       });
     });
+  }
+
+  // Крестик = закрыть окно и уйти на предыдущую страницу.
+  function closeAndLeave() {
+    closeModal();
+    allowLeave = true;
+    try {
+      history.back();
+    } catch (e) {}
+  }
+
+  function onCtaClick(e) {
+    if (!CONFIG.ctaUrl) {
+      // CTA без ссылки ведёт себя как крестик
+      e.preventDefault();
+      closeAndLeave();
+      return;
+    }
+    // Обычный <a>: браузер откроет ссылку сам (target="_blank").
+    // Наша модалка закрывается, наша вкладка остаётся на сайте.
+    closeModal();
   }
 
   function closeModal() {
@@ -147,21 +164,7 @@
   }
 
   function onKeyDown(e) {
-    if (e.key === 'Escape') closeModal();
-  }
-
-  function onCtaClick(e) {
-    if (!CONFIG.ctaUrl) {
-      // Пустой ctaUrl — ведём себя как «Назад»
-      e.preventDefault();
-      closeModal();
-      allowLeave = true;
-      setTimeout(function () { history.back(); }, 80);
-      return;
-    }
-    // Обычная навигация: закрываем модалку, браузер сам откроет ссылку.
-    // При target="_blank" наша страница остаётся открытой — модалка пропадёт.
-    closeModal();
+    if (e.key === 'Escape') closeAndLeave();
   }
 
   // ---- Проверки ----
@@ -187,7 +190,6 @@
       if (CONFIG.frequency === 'once') {
         return localStorage.getItem(STORAGE_KEY) != null;
       }
-      // 'day'
       const v = localStorage.getItem(STORAGE_KEY);
       if (!v) return false;
       return new Date(v).toDateString() === new Date().toDateString();
@@ -206,7 +208,7 @@
     } catch (e) {}
   }
 
-  // ---- Стили (инжектятся один раз, изолированы префиксом .exit-modal) ----
+  // ---- Стили ----
   function injectStyles() {
     if (document.getElementById('exit-modal-styles')) return;
     const style = document.createElement('style');
