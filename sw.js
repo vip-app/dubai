@@ -2,7 +2,7 @@
    DUBAI DELIVERY — Service Worker v3.1.0 (VPN-friendly)
    ===================================================== */
 
-const APP_VERSION   = 'v3.1.0';
+const APP_VERSION   = 'v3.2.0';
 const SHELL_CACHE   = 'dubai-shell-' + APP_VERSION;
 const IMAGE_CACHE   = 'dubai-img-'   + APP_VERSION;
 const IMAGE_LIMIT   = 500;
