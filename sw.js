@@ -15,7 +15,7 @@ const APP_SHELL = [
   './style.css',
   './app.js',
   './products.js',
-  //'./exit-modal.js',
+  './exit-modal.js',
   './manifest.json',
   './js/vue.min.js',
   './icons/icon-192.png',
@@ -36,7 +36,6 @@ const PRECACHE_IMAGES = [
   './images/sfk650.jpg',
   './images/sa400.jpg',
   './images/sg350.jpg',
-  //'./images/exit-ad.jpg',
 ];
 
 /* ================= INSTALL ================= */
